@@ -12,57 +12,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Build
-        run: |
-          set -e
-          SDK=$ANDROID_HOME
-          BT=$SDK/build-tools/34.0.0
-          AJ=$SDK/platforms/android-34/android.jar
-          mkdir -p build/gen build/classes build/dex build/apk
-          
-          echo "=== 1. Compile Resources ==="
-          $BT/aapt2 compile --dir app/res -o build/res.zip
-          
-          echo "=== 2. Link Resources ==="
-          $BT/aapt2 link -o build/base.apk -I $AJ \
-            --manifest app/AndroidManifest.xml \
-            --java build/gen \
-            build/res.zip
-            
-          echo "=== 3. Compile Java ==="
-          find app/src build/gen -name '*.java' > build/srcs.txt
-          javac -source 8 -target 8 -bootclasspath "$AJ:$BT/core-lambda-stubs.jar" \
-            -d build/classes @build/srcs.txt
-            
-          echo "=== 4. Dex ==="
-          find build/classes -name '*.class' > build/cls.txt
-          $BT/d8 --output build/dex --min-api 26 @build/cls.txt
-          
-          echo "=== 5. Build Package (jar) ==="
-          cd build/apk
-          unzip -q ../base.apk
-          cp ../dex/classes.dex .
-          # Hapus signature lama dari base apk
-          rm -rf META-INF
-          # Bikin APK baru dengan jar
-          jar -cvf ../app-unsigned.apk *
-          cd ../..
-          
-          echo "=== 6. Zipalign ==="
-          $BT/zipalign -f 4 build/app-unsigned.apk build/app-aligned.apk
-          
-          echo "=== 7. Sign ==="
-          keytool -genkeypair -keystore build/debug.keystore -alias kimmy \
-            -storepass kimmy123 -keypass kimmy123 -keyalg RSA -keysize 2048 \
-            -validity 10000 -dname "CN=KimmyAim,O=Dev,C=ID" >/dev/null 2>&1
-            
-          $BT/apksigner sign --ks build/debug.keystore \
-            --ks-pass pass:kimmy123 --key-pass pass:kimmy123 \
-            --out app-debug.apk build/app-aligned.apk
-            
-          echo "=== RESULT ==="
-          ls -lh app-debug.apk
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+      - name: Build with Gradle
+        run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: kimmy-aim-apk
-          path: app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
